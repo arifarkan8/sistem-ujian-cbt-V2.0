@@ -7,34 +7,11 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum Role {
-  ADMIN
-  GURU
-  SISWA
-}
-
-enum JawabanOption {
-  A
-  B
-  C
-  D
-}
-
-enum StatusSesi {
-  TERBUKA
-  TERTUTUP
-}
-
-enum StatusUjian {
-  SEDANG_MENGERJAKAN
-  SELESAI
-}
-
 model User {
   id        Int      @id @default(autoincrement())
   username  String   @unique
   password  String
-  role      Role
+  role      String   
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 
@@ -47,11 +24,13 @@ model User {
 }
 
 model Kelas {
-  id        Int    @id @default(autoincrement())
+  id        Int     @id @default(autoincrement())
+  tingkat   String? // Tambahan: X, XI, XII
   namaKelas String
+  jurusan   String? // Tambahan: RPL, TKJ, dll
 
-  siswa Siswa[]
-
+  siswa     Siswa[]
+  sesiUjian SesiUjian[] // <-- TAMBAHAN: Balasan relasi dari SesiUjian
   @@map("kelas")
 }
 
@@ -60,11 +39,17 @@ model Siswa {
   userId  Int    @unique
   nama    String
   nis     String @unique
-  kelasId Int
+  kelasId Int    // (Relasi ke tabel Kelas)
+  jk           String?
+  tempatLahir  String?
+  tanggalLahir String? // Bisa pakai String agar mudah diformat
+  tingkat      String? // Untuk menampung X, XI, XII
+  jurusan      String? // Untuk menampung RPL, TKJ, dll
+  waliKelas    String?
+  tahunMasuk   String?
 
-  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kelas Kelas @relation(fields: [kelasId], references: [id], onDelete: Cascade)
-
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kelas      Kelas        @relation(fields: [kelasId], references: [id], onDelete: Cascade)
   ujianSiswa UjianSiswa[]
   nilai      Nilai[]
 
@@ -72,10 +57,14 @@ model Siswa {
 }
 
 model Guru {
-  id     Int     @id @default(autoincrement())
-  userId Int     @unique
-  nama   String
-  nip    String? @unique
+  id              Int     @id @default(autoincrement())
+  userId          Int     @unique
+  nama            String
+  nip             String? @unique
+  jk              String? // Menyimpan 'L' atau 'P'
+  jabatan         String? // cth: "Guru Produktif RPL"
+  statusPegawai   String? // cth: "Guru Tetap"
+  email           String? @unique // cth: "arif.arkan@smk.sch.id"
 
   user  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   mapel Mapel[]
@@ -94,27 +83,30 @@ model Admin {
 }
 
 model Mapel {
-  id        Int    @id @default(autoincrement())
+  id        Int     @id @default(autoincrement())
+  kodeMapel String? @unique // Tambahan: MP-01
   namaMapel String
+  kelompok  String? // Tambahan: Umum, Kejuruan
+  durasi    Int     @default(120)
   guruId    Int?
 
   guru      Guru?       @relation(fields: [guruId], references: [id], onDelete: SetNull)
   soal      Soal[]
   sesiUjian SesiUjian[]
-
   @@map("mapel")
 }
 
 model Soal {
-  id           Int           @id @default(autoincrement())
+  id           Int      @id @default(autoincrement())
   mapelId      Int
   pertanyaan   String
   opsiA        String
   opsiB        String
   opsiC        String
   opsiD        String
-  jawabanBenar JawabanOption
-  bobot        Int           @default(1)
+  jawabanBenar String   
+  bobot        Int      @default(1)
+  createdAt    DateTime @default(now()) 
 
   mapel   Mapel     @relation(fields: [mapelId], references: [id], onDelete: Cascade)
   jawaban Jawaban[]
@@ -123,41 +115,46 @@ model Soal {
 }
 
 model SesiUjian {
-  id           Int        @id @default(autoincrement())
+  id           Int      @id @default(autoincrement())
+  namaUjian    String
   mapelId      Int
-  token        String     @unique
-  waktuMulai   DateTime
-  waktuSelesai DateTime
-  status       StatusSesi @default(TERTUTUP)
+  kelasId      Int
+  tanggalUjian String
+  waktuMulai   String
+  waktuSelesai String
+  status       String   @default("Menunggu") // Menunggu, Berjalan, Selesai
+  token        String?
 
-  mapel      Mapel        @relation(fields: [mapelId], references: [id], onDelete: Cascade)
-  ujianSiswa UjianSiswa[]
-  nilai      Nilai[]
+  mapel        Mapel    @relation(fields: [mapelId], references: [id], onDelete: Cascade)
+  kelas        Kelas    @relation(fields: [kelasId], references: [id], onDelete: Cascade)
+
+  ujianSiswa   UjianSiswa[] // <-- TAMBAHAN: Balasan relasi dari UjianSiswa
+  nilai        Nilai[]      // <-- TAMBAHAN: Balasan relasi dari Nilai
 
   @@map("sesi_ujian")
 }
 
 model UjianSiswa {
-  id      Int         @id @default(autoincrement())
+  id      Int       @id @default(autoincrement())
   siswaId Int
   sesiId  Int
-  mulai   DateTime    @default(now())
+  mulai   DateTime  @default(now())
   selesai DateTime?
-  status  StatusUjian @default(SEDANG_MENGERJAKAN)
+  status  String    @default("SEDANG_MENGERJAKAN") 
 
-  siswa   Siswa      @relation(fields: [siswaId], references: [id], onDelete: Cascade)
-  sesi    SesiUjian  @relation(fields: [sesiId], references: [id], onDelete: Cascade)
+  siswa   Siswa     @relation(fields: [siswaId], references: [id], onDelete: Cascade)
+  sesi    SesiUjian @relation(fields: [sesiId], references: [id], onDelete: Cascade)
   jawaban Jawaban[]
 
   @@map("ujian_siswa")
 }
 
 model Jawaban {
-  id           Int            @id @default(autoincrement())
+  id           Int     @id @default(autoincrement())
   ujianSiswaId Int
   soalId       Int
-  jawaban      JawabanOption?
-  raguRagu     Boolean        @default(false)
+  jawaban      String? 
+  raguRagu     Boolean @default(false)
 
   ujianSiswa UjianSiswa @relation(fields: [ujianSiswaId], references: [id], onDelete: Cascade)
   soal       Soal       @relation(fields: [soalId], references: [id], onDelete: Cascade)

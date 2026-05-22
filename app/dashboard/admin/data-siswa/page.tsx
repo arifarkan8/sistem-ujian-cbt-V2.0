@@ -1,122 +1,137 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Search, Plus, Edit, Trash2 } from 'lucide-react';
-import DeleteConfirmModal from '@/components/DeleteConfirmModal';
+import { Search, Plus, Edit, Trash2, Loader2 } from 'lucide-react';
+import DeleteConfirmModal from '@/app/components/DeleteConfirmModal';
+import FeedbackModal from '@/app/components/FeedbackModal';
 
 export default function DataSiswaPage() {
-    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-    // Mock Data for the table
-    const mockDataSiswa = [
-        { id: 1, nisn: '231011403233', nama: 'Muhammad Arif Arkan', kelas: 'XII', jurusan: 'Teknik Informatika', status: 'Aktif' },
-        { id: 2, nisn: '231011403234', nama: 'Ahmad Fauzi', kelas: 'XI', jurusan: 'Desain Grafis', status: 'Aktif' },
-        { id: 3, nisn: '231011403235', nama: 'Siti Nurhaliza', kelas: 'X', jurusan: 'Teknik Informatika', status: 'Nonaktif' },
-        { id: 4, nisn: '231011403236', nama: 'Dinda Lestari', kelas: 'XII', jurusan: 'Administrasi', status: 'Aktif' },
-        { id: 5, nisn: '231011403237', nama: 'Bima Sakti', kelas: 'XI', jurusan: 'Teknik Informatika', status: 'Aktif' },
-    ];
+    const [siswaList, setSiswaList] = useState<any[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [searchTerm, setSearchTerm] = useState('');
+
+    const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+    const [selectedId, setSelectedId] = useState<number | null>(null);
+    const [feedback, setFeedback] = useState({ isOpen: false, type: 'success' as 'success'|'error', message: '' });
+
+    const fetchSiswa = async () => {
+        try {
+            const res = await fetch('/api/admin/siswa');
+            const result = await res.json();
+            if (res.ok) setSiswaList(result.data);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    useEffect(() => { fetchSiswa(); }, []);
+
+    const handleDelete = async () => {
+        if (!selectedId) return;
+        try {
+            const token = localStorage.getItem("cbt_token");
+            const res = await fetch(`/api/admin/siswa/${selectedId}`, {
+                method: 'DELETE',
+                headers: { "Authorization": `Bearer ${token}` }
+            });
+            const result = await res.json();
+            if (res.ok) {
+                setFeedback({ isOpen: true, type: 'success', message: result.message });
+                fetchSiswa();
+            } else {
+                setFeedback({ isOpen: true, type: 'error', message: result.message });
+            }
+        } catch (error) {
+            setFeedback({ isOpen: true, type: 'error', message: "Koneksi gagal" });
+        }
+    };
+
+    const filteredSiswa = siswaList.filter(s => 
+        (s.nama || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
+        (s.nis || '').includes(searchTerm)
+    );
 
     return (
         <div className="space-y-6">
-            {/* Header Section */}
-            <div>
-                <h1 className="text-2xl font-bold text-slate-800">Manajemen Data Siswa</h1>
-                <p className="text-slate-500 mt-1">Kelola data siswa, informasi kelas, dan akun login siswa.</p>
-            </div>
-
-            {/* Action Bar: Search & Add Button */}
-            <div className="flex flex-col sm:flex-row gap-4 justify-between items-center">
-                {/* Search Box */}
-                <div className="relative w-full sm:w-96">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                        <Search className="h-5 w-5 text-slate-400" />
-                    </div>
-                    <input
-                        type="text"
-                        placeholder="Cari NISN atau Nama Siswa..."
-                        className="w-full bg-white pl-10 pr-4 py-2 text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
-                    />
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+                <div>
+                    <h1 className="text-3xl font-bold text-slate-900">Manajemen Data Siswa</h1>
+                    <p className="text-slate-500 mt-1">Kelola data siswa, informasi kelas, dan akun login siswa.</p>
                 </div>
-                
-                {/* Add Button */}
-                <Link href="/dashboard/admin/data-siswa/tambah" className="w-full sm:w-auto">
-                    <button className="w-full sm:w-auto flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-medium transition-colors shadow-sm shadow-emerald-600/20">
-                        <Plus size={20} />
-                        <span>Tambah Siswa</span>
+                <Link href="/dashboard/admin/data-siswa/tambah">
+                    <button className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-xl font-bold shadow-lg shadow-emerald-600/20 active:scale-95 transition-all">
+                        <Plus size={20} /> Tambah Siswa
                     </button>
                 </Link>
             </div>
 
-            {/* Data Table Card */}
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-6 border-b border-slate-100">
+                    <div className="relative w-full max-w-md">
+                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                        <input type="text" placeholder="Cari NISN atau Nama Siswa..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-11 pr-4 py-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 outline-none" />
+                    </div>
+                </div>
+
                 <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm whitespace-nowrap">
-                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <table className="w-full text-left">
+                        <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200">
                             <tr>
-                                <th className="px-6 py-4 font-semibold text-center w-16">No</th>
-                                <th className="px-6 py-4 font-semibold">NISN</th>
-                                <th className="px-6 py-4 font-semibold">Nama Siswa</th>
-                                <th className="px-6 py-4 font-semibold">Kelas</th>
-                                <th className="px-6 py-4 font-semibold">Jurusan</th>
-                                <th className="px-6 py-4 font-semibold text-center">Status</th>
-                                <th className="px-6 py-4 font-semibold text-center">Aksi</th>
+                                <th className="py-4 px-6 font-bold">No</th>
+                                <th className="py-4 px-6 font-bold">NISN</th>
+                                <th className="py-4 px-6 font-bold">Nama Siswa</th>
+                                <th className="py-4 px-6 font-bold">Kelas</th>
+                                <th className="py-4 px-6 font-bold">Jurusan</th>
+                                <th className="py-4 px-6 font-bold text-center">Status</th>
+                                <th className="py-4 px-6 font-bold text-center">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 text-slate-700">
-                            {mockDataSiswa.map((siswa, index) => (
-                                <tr key={siswa.id} className="hover:bg-slate-50 transition-colors">
-                                    <td className="px-6 py-4 text-center">{index + 1}</td>
-                                    <td className="px-6 py-4 font-medium">{siswa.nisn}</td>
-                                    <td className="px-6 py-4">{siswa.nama}</td>
-                                    <td className="px-6 py-4">{siswa.kelas}</td>
-                                    <td className="px-6 py-4">{siswa.jurusan}</td>
-                                    <td className="px-6 py-4 text-center">
-                                        <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                                            siswa.status === 'Aktif' 
-                                                ? 'bg-green-100 text-green-700' 
-                                                : 'bg-red-100 text-red-700'
-                                        }`}>
-                                            {siswa.status}
-                                        </span>
-                                    </td>
-                                    <td className="px-6 py-4 text-center">
-                                        <div className="flex items-center justify-center gap-3">
-                                            <Link href={`/dashboard/admin/data-siswa/edit/${siswa.id}`}>
+                        <tbody className="divide-y divide-slate-100 text-sm">
+                            {isLoading ? (
+                                <tr><td colSpan={7} className="py-10 text-center"><Loader2 className="animate-spin inline text-emerald-600" /></td></tr>
+                            ) : filteredSiswa.length === 0 ? (
+                                <tr><td colSpan={7} className="py-10 text-center text-slate-500">Data tidak ditemukan.</td></tr>
+                            ) : (
+                                filteredSiswa.map((siswa, idx) => (
+                                    <tr key={siswa.id} className="hover:bg-slate-50">
+                                        <td className="py-4 px-6 font-medium text-slate-500">{idx + 1}</td>
+                                        <td className="py-4 px-6 font-mono text-slate-700">{siswa.nis}</td>
+                                        <td className="py-4 px-6 font-bold text-slate-800">{siswa.nama}</td>
+                                        <td className="py-4 px-6 text-slate-600">{siswa.tingkat || "-"}</td>
+                                        <td className="py-4 px-6 text-slate-600">{siswa.jurusan || "-"}</td>
+                                        <td className="py-4 px-6 text-center">
+                                            {siswa.user?.isActive ? (
+                                                <span className="px-3 py-1 bg-emerald-100 text-emerald-700 text-xs font-bold rounded-full">Aktif</span>
+                                            ) : (
+                                                <span className="px-3 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-full">Nonaktif</span>
+                                            )}
+                                        </td>
+                                        <td className="py-4 px-6">
+                                            <div className="flex items-center justify-center gap-2">
+                                                <Link href={`/dashboard/admin/data-siswa/edit/${siswa.id}`}>
+                                                    <button className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"><Edit size={18} /></button>
+                                                </Link>
                                                 <button 
-                                                    className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" 
-                                                    title="Edit Data"
+                                                    onClick={() => { setSelectedId(siswa.id); setDeleteModalOpen(true); }}
+                                                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                                                 >
-                                                    <Edit size={18} />
+                                                    <Trash2 size={18} />
                                                 </button>
-                                            </Link>
-                                            <button 
-                                                onClick={() => setIsDeleteModalOpen(true)}
-                                                className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors" 
-                                                title="Hapus Data"
-                                            >
-                                                <Trash2 size={18} />
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
                         </tbody>
                     </table>
                 </div>
-                
-                {/* Table Footer */}
-                <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-sm text-slate-500">
-                    <span>Menampilkan {mockDataSiswa.length} dari {mockDataSiswa.length} data siswa</span>
-                </div>
             </div>
 
-            <DeleteConfirmModal 
-                isOpen={isDeleteModalOpen} 
-                onClose={() => setIsDeleteModalOpen(false)} 
-                onConfirm={() => {
-                    alert("Simulasi: Data berhasil dihapus!");
-                }} 
-            />
+            <DeleteConfirmModal isOpen={deleteModalOpen} onClose={() => setDeleteModalOpen(false)} onConfirm={handleDelete} />
+            <FeedbackModal isOpen={feedback.isOpen} type={feedback.type} message={feedback.message} onClose={() => setFeedback({...feedback, isOpen: false})} />
         </div>
     );
 }

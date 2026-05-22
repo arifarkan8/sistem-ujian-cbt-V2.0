@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Menu, X } from 'lucide-react';
-import AdminSidebar from '@/components/AdminSidebar';
+import AdminSidebar from '@/app/components/AdminSidebar';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);

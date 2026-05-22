@@ -1,118 +1,165 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Search, Plus, Edit, Trash2 } from 'lucide-react';
-import DeleteConfirmModal from '@/components/DeleteConfirmModal';
+import { Search, Edit, Trash2, Plus, Loader2 } from 'lucide-react';
+import DeleteConfirmModal from '@/app/components/DeleteConfirmModal'; 
+import FeedbackModal from '@/app/components/FeedbackModal'; 
 
 export default function DataGuruPage() {
-    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-    // Mock Data for the table
-    const mockDataGuru = [
-        { id: 1, nip: '198001012005011001', nama: 'Budi Santoso, S.Pd', mapel: 'Matematika', status: 'Aktif' },
-        { id: 2, nip: '198203152008012003', nama: 'Siti Aminah, M.Pd', mapel: 'Bahasa Indonesia', status: 'Aktif' },
-        { id: 3, nip: '197911222003121005', nama: 'Agus Setiawan, S.Kom', mapel: 'Informatika', status: 'Nonaktif' },
-        { id: 4, nip: '198507082010012007', nama: 'Dewi Lestari, S.Si', mapel: 'Biologi', status: 'Aktif' },
-    ];
+    const [gurus, setGurus] = useState<any[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [searchTerm, setSearchTerm] = useState('');
+
+    // State untuk Modal Hapus
+    const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+    const [selectedId, setSelectedId] = useState<number | null>(null);
+
+    // State untuk Modal Notifikasi
+    const [feedback, setFeedback] = useState({ isOpen: false, type: 'success' as 'success'|'error', message: '' });
+
+    // Fetch Data
+    const fetchGurus = async () => {
+        try {
+            const res = await fetch('/api/admin/guru');
+            const result = await res.json();
+            if (res.ok) setGurus(result.data);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    useEffect(() => { fetchGurus(); }, []);
+
+    // EKSEKUSI HAPUS
+    const handleDelete = async () => {
+        if (!selectedId) return;
+        try {
+            const token = localStorage.getItem("cbt_token");
+            const res = await fetch(`/api/admin/guru/${selectedId}`, {
+                method: 'DELETE',
+                headers: { "Authorization": `Bearer ${token}` }
+            });
+            const result = await res.json();
+            
+            if (res.ok) {
+                setFeedback({ isOpen: true, type: 'success', message: result.message });
+                fetchGurus(); // Refresh tabel otomatis
+            } else {
+                setFeedback({ isOpen: true, type: 'error', message: result.message });
+            }
+        } catch (error) {
+            setFeedback({ isOpen: true, type: 'error', message: "Koneksi gagal" });
+        }
+    };
+
+    const filteredGurus = gurus.filter(g => 
+        (g.nama || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
+        (g.nip || '').includes(searchTerm)
+    );
 
     return (
         <div className="space-y-6">
-            {/* Header Section */}
-            <div>
-                <h1 className="text-2xl font-bold text-slate-800">Manajemen Data Guru</h1>
-                <p className="text-slate-500 mt-1">Kelola data guru, mata pelajaran, dan akses akun sistem CBT.</p>
-            </div>
-
-            {/* Action Bar: Search & Add Button */}
-            <div className="flex flex-col sm:flex-row gap-4 justify-between items-center">
-                {/* Search Box */}
-                <div className="relative w-full sm:w-96">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                        <Search className="h-5 w-5 text-slate-400" />
-                    </div>
-                    <input
-                        type="text"
-                        placeholder="Cari NIP atau Nama Lengkap..."
-                        className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
-                    />
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+                <div>
+                    <h1 className="text-3xl font-bold text-slate-900">Manajemen Data Guru</h1>
+                    <p className="text-slate-500 mt-1">Kelola data guru, mata pelajaran, dan akses akun sistem CBT.</p>
                 </div>
-                
-                {/* Add Button */}
-                <Link href="/dashboard/admin/data-guru/tambah" className="w-full sm:w-auto">
-                    <button className="w-full sm:w-auto flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-medium transition-colors shadow-sm shadow-emerald-600/20">
-                        <Plus size={20} />
-                        <span>Tambah Guru</span>
+                <Link href="/dashboard/admin/data-guru/tambah">
+                    <button className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-xl font-bold shadow-lg shadow-emerald-600/20 active:scale-95 transition-all">
+                        <Plus size={20} /> Tambah Guru
                     </button>
                 </Link>
             </div>
 
-            {/* Data Table Card */}
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-6 border-b border-slate-100">
+                    <div className="relative w-full max-w-md">
+                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                        {/* PERBAIKAN: Menambahkan text-slate-900 agar ketikan terbaca */}
+                        <input 
+                            type="text" 
+                            placeholder="Cari NIP atau Nama Lengkap..." 
+                            value={searchTerm} 
+                            onChange={(e) => setSearchTerm(e.target.value)} 
+                            className="w-full pl-11 pr-4 py-2.5 bg-slate-50 text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none" 
+                        />
+                    </div>
+                </div>
+
                 <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm whitespace-nowrap">
-                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <table className="w-full text-left">
+                        <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200">
                             <tr>
-                                <th className="px-6 py-4 font-semibold text-center w-16">No</th>
-                                <th className="px-6 py-4 font-semibold">NIP</th>
-                                <th className="px-6 py-4 font-semibold">Nama Lengkap</th>
-                                <th className="px-6 py-4 font-semibold">Mata Pelajaran</th>
-                                <th className="px-6 py-4 font-semibold text-center">Status</th>
-                                <th className="px-6 py-4 font-semibold text-center">Aksi</th>
+                                <th className="py-4 px-6 font-bold">No</th>
+                                <th className="py-4 px-6 font-bold">NIP</th>
+                                <th className="py-4 px-6 font-bold">Nama Lengkap</th>
+                                <th className="py-4 px-6 font-bold">Jabatan</th>
+                                <th className="py-4 px-6 font-bold">Mata Pelajaran</th>
+                                <th className="py-4 px-6 font-bold text-center">Status</th>
+                                <th className="py-4 px-6 font-bold text-center">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 text-slate-700">
-                            {mockDataGuru.map((guru, index) => (
-                                <tr key={guru.id} className="hover:bg-slate-50 transition-colors">
-                                    <td className="px-6 py-4 text-center">{index + 1}</td>
-                                    <td className="px-6 py-4 font-medium">{guru.nip}</td>
-                                    <td className="px-6 py-4">{guru.nama}</td>
-                                    <td className="px-6 py-4">{guru.mapel}</td>
-                                    <td className="px-6 py-4 text-center">
-                                        <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                                            guru.status === 'Aktif' 
-                                                ? 'bg-green-100 text-green-700' 
-                                                : 'bg-red-100 text-red-700'
-                                        }`}>
-                                            {guru.status}
-                                        </span>
-                                    </td>
-                                    <td className="px-6 py-4 text-center">
-                                        <div className="flex items-center justify-center gap-3">
-                                            <Link href={`/dashboard/admin/data-guru/edit/${guru.id}`}>
+                        <tbody className="divide-y divide-slate-100 text-sm">
+                            {isLoading ? (
+                                <tr><td colSpan={7} className="py-10 text-center"><Loader2 className="animate-spin inline text-emerald-600" /></td></tr>
+                            ) : filteredGurus.length === 0 ? (
+                                <tr><td colSpan={7} className="py-10 text-center text-slate-500">Data tidak ditemukan.</td></tr>
+                            ) : (
+                                filteredGurus.map((guru, idx) => (
+                                    <tr key={guru.id} className="hover:bg-slate-50">
+                                        <td className="py-4 px-6 font-medium text-slate-500">{idx + 1}</td>
+                                        <td className="py-4 px-6 font-mono text-slate-700">{guru.nip}</td>
+                                        <td className="py-4 px-6 font-bold text-slate-800">{guru.nama}</td>
+                                        <td className="py-4 px-6 text-slate-600">{guru.jabatan || "-"}</td>
+                                        <td className="py-4 px-6 font-medium text-emerald-600">
+                                            {/* PERBAIKAN: Menampilkan relasi Mata Pelajaran */}
+                                            {guru.mapel && guru.mapel.length > 0 
+                                                ? guru.mapel.map((m: any) => m.namaMapel).join(", ") 
+                                                : "-"
+                                            }
+                                        </td>
+                                        <td className="py-4 px-6 text-center">
+                                            {guru.user?.isActive ? (
+                                                <span className="px-3 py-1 bg-emerald-100 text-emerald-700 text-xs font-bold rounded-full">Aktif</span>
+                                            ) : (
+                                                <span className="px-3 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-full">Nonaktif</span>
+                                            )}
+                                        </td>
+                                        <td className="py-4 px-6">
+                                            <div className="flex items-center justify-center gap-2">
+                                                <Link href={`/dashboard/admin/data-guru/edit/${guru.id}`}>
+                                                    <button className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"><Edit size={18} /></button>
+                                                </Link>
                                                 <button 
-                                                    className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" 
-                                                    title="Edit Data"
+                                                    onClick={() => { setSelectedId(guru.id); setDeleteModalOpen(true); }}
+                                                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                                                 >
-                                                    <Edit size={18} />
+                                                    <Trash2 size={18} />
                                                 </button>
-                                            </Link>
-                                            <button 
-                                                onClick={() => setIsDeleteModalOpen(true)}
-                                                className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors" 
-                                                title="Hapus Data"
-                                            >
-                                                <Trash2 size={18} />
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
                         </tbody>
                     </table>
-                </div>
-                
-                {/* Table Footer */}
-                <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-sm text-slate-500">
-                    <span>Menampilkan {mockDataGuru.length} dari {mockDataGuru.length} data guru</span>
                 </div>
             </div>
 
             <DeleteConfirmModal 
-                isOpen={isDeleteModalOpen} 
-                onClose={() => setIsDeleteModalOpen(false)} 
-                onConfirm={() => {
-                    alert("Simulasi: Data berhasil dihapus!");
-                }} 
+                isOpen={deleteModalOpen} 
+                onClose={() => setDeleteModalOpen(false)} 
+                onConfirm={handleDelete} 
+            />
+            
+            <FeedbackModal 
+                isOpen={feedback.isOpen} 
+                type={feedback.type} 
+                message={feedback.message} 
+                onClose={() => setFeedback({...feedback, isOpen: false})} 
             />
         </div>
     );
